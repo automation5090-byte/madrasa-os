@@ -165,6 +165,14 @@
       <div class="card" style="max-width:560px"><h3>تغيير كلمة المرور</h3><form id="pw" novalidate>${M.field('كلمة المرور الجديدة (8 أحرف على الأقل)', '<input class="i" type="password" name="a" autocomplete="new-password">')}${M.field('تأكيد كلمة المرور', '<input class="i" type="password" name="b" autocomplete="new-password">')}<div class="err" id="we"></div><button class="btn" style="margin-top:10px">تغيير</button></form></div>`;
     $('#pf', c).onsubmit = async e => { e.preventDefault(); const f = e.target; const { error } = await M.sb.from('profiles').update({ full_name: f.full_name.value.trim(), phone: f.phone.value.trim() || null }).eq('id', u.id); if (error) $('#pe', c).textContent = error.message.includes('check') ? 'رقم الهاتف غير صالح' : error.message; else { $('#pe', c).textContent = ''; M.toast('تم حفظ الملف الشخصي'); if (M.state.profile) { M.state.profile.full_name = f.full_name.value.trim(); } } };
     $('#pw', c).onsubmit = async e => { e.preventDefault(); const f = e.target, er = $('#we', c); er.textContent = ''; if (f.a.value.length < 8) return er.textContent = 'كلمة المرور أقل من 8 أحرف'; if (f.a.value !== f.b.value) return er.textContent = 'كلمتا المرور غير متطابقتين'; const { error } = await M.sb.auth.updateUser({ password: f.a.value }); if (error) er.textContent = error.message; else { f.reset(); M.toast('تم تغيير كلمة المرور'); } };
+    if (M.isAdmin(M.role())) {
+      M.sb.auth.mfa.listFactors().then(({ data }) => {
+        const ok = (data?.totp || []).some(x => x.status === 'verified');
+        const el = document.createElement('div'); el.className = 'card'; el.style.maxWidth = '560px'; el.style.marginTop = '14px';
+        el.innerHTML = `<h3>التحقق بخطوتين</h3><p class="muted">${ok ? 'مفعّل: حسابك محمي بتطبيق المصادقة.' : 'غير مفعّل بعد. سيُطلب منك تفعيله عند الدخول.'}</p>`;
+        c.appendChild(el);
+      }).catch(() => {});
+    }
   };
 
   /* ---------- Unified search (respects RLS) ---------- */
