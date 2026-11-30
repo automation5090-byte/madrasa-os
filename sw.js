@@ -1,5 +1,5 @@
 // Minimal service worker: caches the app shell; never caches Supabase API calls.
-const CACHE = 'madrasa-shell-v5';
+const CACHE = 'madrasa-shell-v6';
 const SHELL = ['./', 'index.html', 'css/app.css', 'js/core.js', 'js/cal.js', 'js/public.js', 'js/shell.js', 'js/admin.js', 'js/connect.js', 'js/p3.js', 'js/import.js', 'js/app.js', 'js/config.js', 'vendor/supabase.js',
   'fonts/cairo-400.ttf', 'fonts/cairo-600.ttf', 'fonts/cairo-700.ttf', 'icons/icon-192.png', 'manifest.webmanifest'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
