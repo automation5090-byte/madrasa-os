@@ -101,72 +101,8 @@
         err.textContent = !r ? 'هذا الحساب غير مرتبط بأي مدرسة' : (parent ? 'هذا حساب موظف. استخدم دخول الموظفين.' : 'هذا حساب ولي أمر. استخدم دخول ولي الأمر.');
         btn.disabled = false; btn.textContent = 'دخول'; return;
       }
-      if (M.isAdmin(r)) { await M.loadContext(); return M.mfaGate(root, async () => { await M.loadContext(); location.hash = '#/admin/home'; }); }
       location.hash = M.isManager(r) ? '#/admin/home' : '#/portal';
     };
   };
 
-  /* ---------- MFA gate for admin roles (super_admin / school_admin) ---------- */
-  M.mfaGate = function (root, done) {
-    root.innerHTML = `<div class="auth"><div class="card"><h2>التحقق بخطوتين</h2><div id="mfaBox">${M.skeleton(2)}</div></div></div>`;
-    const box = $('#mfaBox', root);
-    const setErr = m => { const e = $('#mfaErr', box); if (e) e.textContent = m || ''; };
-    const codeForm = (btn) => `<form id="mfaF" novalidate><input class="i" name="code" inputmode="numeric" autocomplete="one-time-code" dir="ltr" maxlength="6" style="text-align:center;letter-spacing:6px;font-size:22px">
-      <div class="err" id="mfaErr"></div><button class="btn" type="submit" style="width:100%;justify-content:center;margin-top:8px">${btn}</button></form>
-      <p style="font-size:13px;margin-top:12px"><a href="#" id="mfaOut">خروج واستخدام حساب آخر</a></p>`;
-    const wireOut = () => { const o = $('#mfaOut', box); if (o) o.onclick = async e => { e.preventDefault(); await M.sb.auth.signOut(); await M.loadContext(); location.hash = '#/login/staff'; }; };
-    const verify = async (factorId, code) => {
-      const { data: ch, error: ce } = await M.sb.auth.mfa.challenge({ factorId });
-      if (ce) return ce.message;
-      const { error: ve } = await M.sb.auth.mfa.verify({ factorId, challengeId: ch.id, code });
-      return ve ? 'الكود غير صحيح، حاول مرة أخرى' : null;
-    };
-    (async () => {
-      const lvl = await M.sb.auth.mfa.getAuthenticatorAssuranceLevel();
-      if (lvl.error) throw lvl.error;
-      if (lvl.data?.currentLevel === 'aal2') return done();
-      const { data: fs } = await M.sb.auth.mfa.listFactors();
-      const f = (fs?.totp || []).find(x => x.status === 'verified');
-      if (f && lvl.data?.nextLevel === 'aal2') {
-        box.innerHTML = `<p class="muted">افتح تطبيق المصادقة واكتب الكود المكوّن من 6 أرقام.</p>` + codeForm('تأكيد');
-        wireOut();
-        $('#mfaF', box).onsubmit = async e => {
-          e.preventDefault(); setErr('');
-          const er = await verify(f.id, e.target.code.value.trim());
-          if (er) return setErr(er);
-          done();
-        };
-        return;
-      }
-      let en = null, ee = null;
-      for (let attempt = 0; attempt < 2 && !en; attempt++) {
-        ({ data: en, error: ee } = await M.sb.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'MADRASA OS' }));
-        if (!ee) break;
-        en = null;
-        if (/friendly|already exists/i.test(ee.message)) {
-          // stale unverified factor from an abandoned enrollment: remove it, then retry
-          const { data: lf } = await M.sb.auth.mfa.listFactors();
-          for (const x of (lf?.totp || []).filter(x => x.status !== 'verified')) {
-            await M.sb.auth.mfa.unenroll({ factorId: x.id }).catch(() => {});
-          }
-        } else break;
-      }
-      if (ee || !en) { box.innerHTML = `<div class="err">${esc(ee?.message || 'تعذر بدء التفعيل')}</div>`; return; }
-      const rawQr = String(en.totp.qr_code || '');
-      const svgMarkup = rawQr.startsWith('data:') ? rawQr.slice(rawQr.indexOf(',') + 1) : rawQr;
-      const qrSrc = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgMarkup);
-      box.innerHTML = `<p class="muted">حسابك مدير. قبل أول استخدام، فعّل التحقق بخطوتين:</p>
-        <ol style="font-size:14px;margin:8px 20px;text-align:right"><li>افتح تطبيق مصادقة (مثل Google Authenticator).</li><li>امسح رمز QR أو أدخل المفتاح يدويًا.</li><li>اكتب الكود المكوّن من 6 أرقام.</li></ol>
-        <div style="text-align:center;margin:10px 0"><img alt="QR" width="170" height="170" src="${qrSrc}"></div>
-        <p class="muted" style="font-size:12px;direction:ltr;text-align:center;word-break:break-all">${esc(en.totp.secret)}</p>` + codeForm('تفعيل');
-      wireOut();
-      $('#mfaF', box).onsubmit = async e => {
-        e.preventDefault(); setErr('');
-        const er = await verify(en.id, e.target.code.value.trim());
-        if (er) return setErr(er);
-        M.toast('تم تفعيل التحقق بخطوتين');
-        done();
-      };
-    })().catch(e => { box.innerHTML = M.errBox(e); });
-  };
 })();
