@@ -9,6 +9,20 @@
 
   M.autoNew = (c, q) => { if (q && q.get('new')) { const b = $('[data-new]', c); b && b.click(); } };
   const head = (c, title, btn, extra = '') => `<div class="bar"><h2>${title}</h2><span class="sp"></span>${extra}${btn ? `<button class="btn" data-new>${btn}</button>` : ''}</div>`;
+  /* ---------- list pagination (item 4): 50 rows per request, only the columns the table shows ---------- */
+  M.PER = 50;
+  M.pageOf = q => Math.max(1, parseInt((q && q.get('p')) || '1', 10) || 1);
+  M.pager = function (host, page, total, go) {
+    const pages = Math.max(1, Math.ceil((total || 0) / M.PER));
+    host.innerHTML = `<div class="bar" style="margin-top:10px"><span class="muted">صفحة ${page} من ${pages} • ${total || 0} صف</span><span class="sp"></span>
+      <button class="btn sm sec" id="pgp" ${page <= 1 ? 'disabled' : ''}>السابق</button>
+      <button class="btn sm sec" id="pgn" ${page >= pages ? 'disabled' : ''}>التالي</button></div>`;
+    const a = host.querySelector('#pgp'), b = host.querySelector('#pgn');
+    if (a) a.onclick = () => page > 1 && go(page - 1);
+    if (b) b.onclick = () => page < pages && go(page + 1);
+  };
+  const likeTerm = v => String(v || '').replace(/[%,()*]/g, ' ').trim();
+
 
   /* ---------- Announcements / news ---------- */
   M.announcementsPage = async function (c, mode, token, q) {
@@ -122,20 +136,26 @@
   /* ---------- Students ---------- */
   M.studentsPage = async function (c, token, q) {
     const sid = M.sid();
-    const [st, cl] = await Promise.all([M.sb.from('students').select('*').eq('school_id', sid).order('full_name'), M.sb.from('classes').select('id,name').eq('school_id', sid).order('name')]);
+    const page = M.pageOf(q), from = (page - 1) * M.PER, to = from + M.PER - 1;
+    const flt = (q && q.get('cls')) || '', term = likeTerm(q && q.get('q'));
+    let sel = M.sb.from('students').select('id,full_name,student_code,class_id,status,birth_date', { count: 'exact' }).eq('school_id', sid);
+    if (flt) sel = sel.eq('class_id', flt);
+    if (term) sel = sel.or('full_name.ilike.%' + term + '%,student_code.ilike.%' + term + '%');
+    const [st, cl] = await Promise.all([sel.order('full_name').range(from, to), M.sb.from('classes').select('id,name').eq('school_id', sid).order('name')]);
     if (token !== M.routeToken) return; try { must(st); } catch (e) { c.innerHTML = M.errBox(e); return; }
     const classes = cl.data || [], cm = Object.fromEntries(classes.map(x => [x.id, x.name]));
-    const render = (flt, qs) => {
-      const rows = st.data.filter(s => (!flt || s.class_id === flt) && (!qs || (s.full_name + ' ' + (s.student_code || '')).includes(qs)));
-      $('#stbody', c).innerHTML = rows.length ? `<div class="tw"><table><tr><th>الاسم</th><th>الكود</th><th>الفصل</th><th>الحالة</th><th></th></tr>${rows.map(x => `<tr><td><b>${esc(x.full_name)}</b></td><td>${esc(x.student_code || '')}</td><td>${esc(cm[x.class_id] || '-')}</td><td><span class="badge ${x.status === 'active' ? 'ok' : 'gr'}">${x.status === 'active' ? 'نشط' : x.status === 'transferred' ? 'منقول' : 'غير نشط'}</span></td><td style="white-space:nowrap"><button class="btn sm sec" data-edit="${x.id}">تعديل</button> <button class="btn sm dan" data-del="${x.id}">حذف</button></td></tr>`).join('')}</table></div>` : M.empty('🎓', st.data.length ? 'لا نتائج مطابقة' : 'لا يوجد طلاب بعد', st.data.length ? '' : 'أضف طلابًا (لا تستخدم بيانات حقيقية أثناء التطوير)');
-      $$('[data-edit]', c).forEach(b => b.onclick = () => open(st.data.find(x => x.id === b.dataset.edit)));
-      $$('[data-del]', c).forEach(b => b.onclick = async () => {
-        if (!await M.confirm('حذف الطالب نهائيًا؟')) return;
-        const { error } = await M.sb.from('students').delete().eq('id', b.dataset.del); if (error) return M.toast(error.message, 'er'); M.toast('تم الحذف'); M.studentsPage(c, M.routeToken, null);
-      });
-    };
-    c.innerHTML = head(c, 'الطلاب', '+ إضافة طالب', `<input class="i" id="sq" placeholder="بحث بالاسم أو الكود" style="width:210px"><select class="i" id="sf" style="width:160px"><option value="">كل الفصول</option>${classes.map(x => M.opt(x.id, x.name)).join('')}</select>`) + '<div id="stbody"></div>';
-    const upd = () => render($('#sf', c).value, $('#sq', c).value.trim()); $('#sf', c).onchange = upd; $('#sq', c).oninput = upd;
+    const rows = st.data || [], total = st.count || 0;
+    const nav = (p, cls, qs) => M.studentsPage(c, M.routeToken, new URLSearchParams({ p: String(p), cls, q: qs }));
+    c.innerHTML = head(c, 'الطلاب', '+ إضافة طالب', `<input class="i" id="sq" placeholder="بحث بالاسم أو الكود" value="${esc(term)}" style="width:210px"><select class="i" id="sf" style="width:160px"><option value="">كل الفصول</option>${classes.map(x => M.opt(x.id, x.name, x.id === flt)).join('')}</select>`) + '<div id="stbody"></div><div id="stpg"></div>';
+    $('#stbody', c).innerHTML = rows.length ? `<div class="tw"><table><tr><th>الاسم</th><th>الكود</th><th>الفصل</th><th>الحالة</th><th></th></tr>${rows.map(x => `<tr><td><b>${esc(x.full_name)}</b></td><td>${esc(x.student_code || '')}</td><td>${esc(cm[x.class_id] || '-')}</td><td><span class="badge ${x.status === 'active' ? 'ok' : 'gr'}">${x.status === 'active' ? 'نشط' : x.status === 'transferred' ? 'منقول' : 'غير نشط'}</span></td><td style="white-space:nowrap"><button class="btn sm sec" data-edit="${x.id}">تعديل</button> <button class="btn sm dan" data-del="${x.id}">حذف</button></td></tr>`).join('')}</table></div>` : M.empty('🎓', total ? 'لا نتائج مطابقة' : 'لا يوجد طلاب بعد', total ? '' : 'أضف طلابًا (لا تستخدم بيانات حقيقية أثناء التطوير)');
+    M.pager($('#stpg', c), page, total, p => nav(p, flt, term));
+    $('#sf', c).onchange = () => nav(1, $('#sf', c).value, $('#sq', c).value.trim());
+    let deb; $('#sq', c).oninput = () => { clearTimeout(deb); deb = setTimeout(() => nav(1, $('#sf', c).value, $('#sq', c).value.trim()), 400); };
+    $$('[data-edit]', c).forEach(b => b.onclick = () => open(rows.find(x => x.id === b.dataset.edit)));
+    $$('[data-del]', c).forEach(b => b.onclick = async () => {
+      if (!await M.confirm('حذف الطالب نهائيًا؟')) return;
+      const { error } = await M.sb.from('students').delete().eq('id', b.dataset.del); if (error) return M.toast(error.message, 'er'); M.toast('تم الحذف'); M.studentsPage(c, M.routeToken, q);
+    });
     const open = x => M.modal(x ? 'تعديل طالب' : 'طالب جديد', `${M.field('الاسم الكامل *', `<input class="i" name="full_name" maxlength="120" required value="${esc(x?.full_name)}">`)}
       <div class="grid2"><div>${M.field('كود الطالب', `<input class="i" name="student_code" maxlength="30" value="${esc(x?.student_code)}">`)}</div><div>${M.field('تاريخ الميلاد', `<input class="i" type="date" name="birth_date" value="${esc(x?.birth_date)}">`)}</div></div>
       <div class="grid2"><div>${M.field('الفصل', `<select class="i" name="class_id"><option value="">بدون فصل</option>${classes.map(k => M.opt(k.id, k.name, x?.class_id === k.id)).join('')}</select>`)}</div>
@@ -145,10 +165,10 @@
         const bd = fd.get('birth_date') || null; if (bd && new Date(bd) >= new Date()) throw new Error('تاريخ الميلاد غير صحيح');
         const row = { school_id: sid, full_name: n, student_code: trim(fd, 'student_code') || null, birth_date: bd, class_id: fd.get('class_id') || null, status: fd.get('status') };
         must(x ? await M.sb.from('students').update(row).eq('id', x.id) : await M.sb.from('students').insert(row));
-        api.close(); M.toast('تم الحفظ'); M.studentsPage(c, M.routeToken, null);
+        api.close(); M.toast('تم الحفظ'); M.studentsPage(c, M.routeToken, q);
       }
     });
-    $('[data-new]', c).onclick = () => open(null); render('', ''); M.autoNew(c, q);
+    $('[data-new]', c).onclick = () => open(null); M.autoNew(c, q);
   };
 
   /* ---------- Create account through the Edge Function ---------- */
@@ -172,10 +192,13 @@
   /* ---------- Staff ---------- */
   M.staffPage = async function (c, token, q) {
     const sid = M.sid();
-    const m = await M.sb.from('school_members').select('*').eq('school_id', sid).neq('role', 'parent').order('created_at');
+    const page = M.pageOf(q), from = (page - 1) * M.PER, to = from + M.PER - 1;
+    const m = await M.sb.from('school_members').select('id,user_id,role,created_at', { count: 'exact' }).eq('school_id', sid).neq('role', 'parent').order('created_at').range(from, to);
     if (token !== M.routeToken) return; try { must(m); } catch (e) { c.innerHTML = M.errBox(e); return; }
-    const ids = m.data.map(x => x.user_id); const p = ids.length ? (await M.sb.from('profiles').select('*').in('id', ids)).data || [] : []; const pm = Object.fromEntries(p.map(x => [x.id, x]));
-    c.innerHTML = head(c, 'الموظفون', '+ إضافة موظف') + (m.data.length ? `<div class="tw"><table><tr><th>الاسم</th><th>البريد</th><th>الهاتف</th><th>الدور</th><th></th></tr>${m.data.map(x => `<tr><td><b>${esc(pm[x.user_id]?.full_name || '-')}</b></td><td dir="ltr" style="text-align:right">${esc(pm[x.user_id]?.email || '')}</td><td>${esc(pm[x.user_id]?.phone || '')}</td><td><span class="badge">${esc(M.ROLES[x.role])}</span></td><td><button class="btn sm sec" data-rp="${x.user_id}">كلمة مرور جديدة</button></td></tr>`).join('')}</table></div>` : M.empty('👥', 'لا يوجد موظفون'));
+    const rows = m.data || [], total = m.count || 0;
+    const ids = rows.map(x => x.user_id); const p = ids.length ? (await M.sb.from('profiles').select('id,full_name,email,phone').in('id', ids)).data || [] : []; const pm = Object.fromEntries(p.map(x => [x.id, x]));
+    c.innerHTML = head(c, 'الموظفون', '+ إضافة موظف') + (rows.length ? `<div class="tw"><table><tr><th>الاسم</th><th>البريد</th><th>الهاتف</th><th>الدور</th><th></th></tr>${rows.map(x => `<tr><td><b>${esc(pm[x.user_id]?.full_name || '-')}</b></td><td dir="ltr" style="text-align:right">${esc(pm[x.user_id]?.email || '')}</td><td>${esc(pm[x.user_id]?.phone || '')}</td><td><span class="badge">${esc(M.ROLES[x.role])}</span></td><td><button class="btn sm sec" data-rp="${x.user_id}">كلمة مرور جديدة</button></td></tr>`).join('')}</table></div>` : M.empty('👥', 'لا يوجد موظفون')) + '<div id="stfpg"></div>';
+    M.pager($('#stfpg', c), page, total, pg => M.staffPage(c, M.routeToken, new URLSearchParams({ p: String(pg) })));
     $$('[data-rp]', c).forEach(b => b.onclick = () => M.resetPw(b.dataset.rp));
     const roles = ['school_admin', 'student_affairs', 'social_specialist', 'psychological_specialist'].concat(M.role() === 'super_admin' ? ['super_admin'] : []);
     $('[data-new]', c).onclick = () => M.modal('إضافة موظف', `${M.field('الاسم الكامل *', '<input class="i" name="full_name" maxlength="120" required>')}${M.field('البريد الإلكتروني *', '<input class="i" type="email" name="email" dir="ltr" required>')}${M.field('الهاتف', '<input class="i" name="phone" dir="ltr">')}${M.field('الدور *', `<select class="i" name="role">${roles.map(r => M.opt(r, M.ROLES[r])).join('')}</select>`)}<p class="muted" style="font-size:13px">سيُنشأ حساب بكلمة مرور مؤقتة تظهر لك مرة واحدة. لا يوجد تسجيل ذاتي.</p>`, {
@@ -183,7 +206,7 @@
         const name = trim(fd, 'full_name'), email = trim(fd, 'email'), phone = trim(fd, 'phone');
         if (name.length < 2) throw new Error('اكتب الاسم'); if (!emailOk(email)) throw new Error('بريد غير صحيح'); if (!phoneOk(phone)) throw new Error('رقم هاتف غير صحيح');
         const j = await M.createAccount({ school_id: sid, email, full_name: name, role: fd.get('role'), phone: phone || undefined });
-        api.close(); showPw(email, j.temp_password); M.staffPage(c, M.routeToken, null);
+        api.close(); showPw(email, j.temp_password); M.staffPage(c, M.routeToken, q);
       }
     });
     M.autoNew(c, q);
@@ -192,14 +215,22 @@
   /* ---------- Parents ---------- */
   M.parentsPage = async function (c, token, q) {
     const sid = M.sid();
-    const [pa, ps, st] = await Promise.all([M.sb.from('parents').select('*').eq('school_id', sid).order('full_name'), M.sb.from('parent_students').select('parent_id,student_id,relation').eq('school_id', sid), M.sb.from('students').select('id,full_name').eq('school_id', sid).order('full_name')]);
+    const page = M.pageOf(q), from = (page - 1) * M.PER, to = from + M.PER - 1;
+    const pa = await M.sb.from('parents').select('id,full_name,phone,email,user_id', { count: 'exact' }).eq('school_id', sid).order('full_name').range(from, to);
     if (token !== M.routeToken) return; try { must(pa); } catch (e) { c.innerHTML = M.errBox(e); return; }
-    const sm = Object.fromEntries((st.data || []).map(x => [x.id, x.full_name]));
-    const links = {}; (ps.data || []).forEach(l => (links[l.parent_id] ||= []).push(l.student_id));
-    c.innerHTML = head(c, 'أولياء الأمور', '+ إضافة ولي أمر') + (pa.data.length ? `<div class="tw"><table><tr><th>الاسم</th><th>الهاتف</th><th>الأبناء</th><th>حساب الدخول</th><th>البريد</th><th></th></tr>${pa.data.map(x => `<tr><td><b>${esc(x.full_name)}</b></td><td>${esc(x.phone || '')}</td><td>${(links[x.id] || []).map(i => `<span class="badge gr">${esc(sm[i] || '')}</span>`).join(' ') || '<span class="muted">-</span>'}</td><td>${x.user_id ? '<span class="badge ok">مفعّل</span>' : '<span class="badge wa">بدون حساب</span>'}</td><td dir="ltr" style="text-align:right;font-size:12px">${esc(x.email || '')}</td><td style="white-space:nowrap">${x.user_id ? `<button class="btn sm sec" data-rp="${x.user_id}">كلمة مرور جديدة</button> ` : ''}<button class="btn sm sec" data-link="${x.id}">ربط الأبناء</button> <button class="btn sm sec" data-edit="${x.id}">تعديل</button> <button class="btn sm dan" data-del="${x.id}">حذف</button></td></tr>`).join('')}</table></div>` : M.empty('👪', 'لا يوجد أولياء أمور بعد'));
-    const stuBoxes = sel => (st.data || []).length ? `<div style="max-height:170px;overflow:auto;border:1px solid var(--bd);border-radius:10px;padding:8px">${st.data.map(s => `<label style="display:block"><input type="checkbox" name="students" value="${s.id}" ${sel.includes(s.id) ? 'checked' : ''}> ${esc(s.full_name)}</label>`).join('')}</div>` : '<p class="muted">أضف طلابًا أولًا.</p>';
-    $('[data-new]', c).onclick = () => M.modal('إضافة ولي أمر', `${M.field('الاسم الكامل *', '<input class="i" name="full_name" maxlength="120" required>')}${M.field('الهاتف', '<input class="i" name="phone" dir="ltr">')}
-      <label class="f"><input type="checkbox" name="acct" checked> إنشاء حساب دخول للبوابة</label>${M.field('البريد الإلكتروني (مطلوب عند إنشاء حساب)', '<input class="i" type="email" name="email" dir="ltr">')}${M.field('الأبناء', stuBoxes([]))}`, {
+    const rows = pa.data || [], total = pa.count || 0, ids = rows.map(x => x.id);
+    const ps = ids.length ? (await M.sb.from('parent_students').select('parent_id,student_id').in('parent_id', ids)).data || [] : [];
+    const stIds = [...new Set(ps.map(l => l.student_id))];
+    const st = stIds.length ? (await M.sb.from('students').select('id,full_name').in('id', stIds)).data || [] : [];
+    const sm = Object.fromEntries(st.map(x => [x.id, x.full_name]));
+    const links = {}; ps.forEach(l => (links[l.parent_id] ||= []).push(l.student_id));
+    let allStu = null;
+    const stuList = async () => allStu || (allStu = (await M.sb.from('students').select('id,full_name').eq('school_id', sid).order('full_name')).data || []);
+    const stuBoxes = (list, sel) => list.length ? `<div style="max-height:170px;overflow:auto;border:1px solid var(--bd);border-radius:10px;padding:8px">${list.map(s => `<label style="display:block"><input type="checkbox" name="students" value="${s.id}" ${sel.includes(s.id) ? 'checked' : ''}> ${esc(s.full_name)}</label>`).join('')}</div>` : '<p class="muted">أضف طلابًا أولًا.</p>';
+    c.innerHTML = head(c, 'أولياء الأمور', '+ إضافة ولي أمر') + (rows.length ? `<div class="tw"><table><tr><th>الاسم</th><th>الهاتف</th><th>الأبناء</th><th>حساب الدخول</th><th>البريد</th><th></th></tr>${rows.map(x => `<tr><td><b>${esc(x.full_name)}</b></td><td>${esc(x.phone || '')}</td><td>${(links[x.id] || []).map(i => `<span class="badge gr">${esc(sm[i] || '')}</span>`).join(' ') || '<span class="muted">-</span>'}</td><td>${x.user_id ? '<span class="badge ok">مفعّل</span>' : '<span class="badge wa">بدون حساب</span>'}</td><td dir="ltr" style="text-align:right;font-size:12px">${esc(x.email || '')}</td><td style="white-space:nowrap">${x.user_id ? `<button class="btn sm sec" data-rp="${x.user_id}">كلمة مرور جديدة</button> ` : ''}<button class="btn sm sec" data-link="${x.id}">ربط الأبناء</button> <button class="btn sm sec" data-edit="${x.id}">تعديل</button> <button class="btn sm dan" data-del="${x.id}">حذف</button></td></tr>`).join('')}</table></div>` : M.empty('👪', 'لا يوجد أولياء أمور بعد')) + '<div id="parpg"></div>';
+    M.pager($('#parpg', c), page, total, pg => M.parentsPage(c, M.routeToken, new URLSearchParams({ p: String(pg) })));
+    $('[data-new]', c).onclick = async () => { const all = await stuList(); M.modal('إضافة ولي أمر', `${M.field('الاسم الكامل *', '<input class="i" name="full_name" maxlength="120" required>')}${M.field('الهاتف', '<input class="i" name="phone" dir="ltr">')}
+      <label class="f"><input type="checkbox" name="acct" checked> إنشاء حساب دخول للبوابة</label>${M.field('البريد الإلكتروني (مطلوب عند إنشاء حساب)', '<input class="i" type="email" name="email" dir="ltr">')}${M.field('الأبناء', stuBoxes(all, []))}`, {
       onSubmit: async (fd, api) => {
         const name = trim(fd, 'full_name'), phone = trim(fd, 'phone'), email = trim(fd, 'email'), sids = fd.getAll('students');
         if (name.length < 2) throw new Error('اكتب الاسم'); if (!phoneOk(phone)) throw new Error('رقم هاتف غير صحيح');
@@ -211,46 +242,53 @@
           if (sids.length) must(await M.sb.from('parent_students').insert(sids.map(s => ({ parent_id: r.id, student_id: s, school_id: sid }))));
           api.close(); M.toast('تمت الإضافة');
         }
-        M.parentsPage(c, M.routeToken, null);
+        M.parentsPage(c, M.routeToken, q);
       }
-    });
-    $$('[data-edit]', c).forEach(b => b.onclick = () => { const x = pa.data.find(y => y.id === b.dataset.edit); M.modal('تعديل ولي أمر', `${M.field('الاسم *', `<input class="i" name="full_name" maxlength="120" required value="${esc(x.full_name)}">`)}${M.field('الهاتف', `<input class="i" name="phone" dir="ltr" value="${esc(x.phone)}">`)}`, { onSubmit: async (fd, api) => {
+    }); };
+    $$('[data-edit]', c).forEach(b => b.onclick = () => { const x = rows.find(y => y.id === b.dataset.edit); M.modal('تعديل ولي أمر', `${M.field('الاسم *', `<input class="i" name="full_name" maxlength="120" required value="${esc(x.full_name)}">`)}${M.field('الهاتف', `<input class="i" name="phone" dir="ltr" value="${esc(x.phone)}">`)}`, { onSubmit: async (fd, api) => {
       const name = trim(fd, 'full_name'), phone = trim(fd, 'phone'); if (name.length < 2) throw new Error('اكتب الاسم'); if (!phoneOk(phone)) throw new Error('رقم هاتف غير صحيح');
-      must(await M.sb.from('parents').update({ full_name: name, phone: phone || null }).eq('id', x.id)); api.close(); M.toast('تم الحفظ'); M.parentsPage(c, M.routeToken, null); } }); });
+      must(await M.sb.from('parents').update({ full_name: name, phone: phone || null }).eq('id', x.id)); api.close(); M.toast('تم الحفظ'); M.parentsPage(c, M.routeToken, q); } }); });
     $$('[data-rp]', c).forEach(b => b.onclick = () => M.resetPw(b.dataset.rp));
-    $$('[data-link]', c).forEach(b => b.onclick = () => { const x = pa.data.find(y => y.id === b.dataset.link); M.modal('ربط الأبناء: ' + x.full_name, stuBoxes(links[x.id] || []), { onSubmit: async (fd, api) => {
+    $$('[data-link]', c).forEach(b => b.onclick = async () => { const x = rows.find(y => y.id === b.dataset.link); const all = await stuList(); M.modal('ربط الأبناء: ' + x.full_name, stuBoxes(all, links[x.id] || []), { onSubmit: async (fd, api) => {
       const sids = fd.getAll('students'); must(await M.sb.from('parent_students').delete().eq('parent_id', x.id));
-      if (sids.length) must(await M.sb.from('parent_students').insert(sids.map(s => ({ parent_id: x.id, student_id: s, school_id: sid })))); api.close(); M.toast('تم الربط'); M.parentsPage(c, M.routeToken, null); } }); });
-    $$('[data-del]', c).forEach(b => b.onclick = async () => { if (!await M.confirm('حذف ولي الأمر؟ (لا يحذف حساب الدخول)')) return; const { error } = await M.sb.from('parents').delete().eq('id', b.dataset.del); if (error) return M.toast(error.message, 'er'); M.toast('تم الحذف'); M.parentsPage(c, M.routeToken, null); });
+      if (sids.length) must(await M.sb.from('parent_students').insert(sids.map(s => ({ parent_id: x.id, student_id: s, school_id: sid })))); api.close(); M.toast('تم الربط'); M.parentsPage(c, M.routeToken, q); } }); });
+    $$('[data-del]', c).forEach(b => b.onclick = async () => { if (!await M.confirm('حذف ولي الأمر؟ (لا يحذف حساب الدخول)')) return; const { error } = await M.sb.from('parents').delete().eq('id', b.dataset.del); if (error) return M.toast(error.message, 'er'); M.toast('تم الحذف'); M.parentsPage(c, M.routeToken, q); });
     M.autoNew(c, q);
   };
 
   /* ---------- Permissions ---------- */
-  M.permissionsPage = async function (c, token) {
+  M.permissionsPage = async function (c, token, q) {
     const sid = M.sid(), me = M.state.user.id, myRole = M.role();
-    const m = await M.sb.from('school_members').select('*').eq('school_id', sid).order('created_at');
+    const page = M.pageOf(q), from = (page - 1) * M.PER, to = from + M.PER - 1;
+    const m = await M.sb.from('school_members').select('id,user_id,role,created_at', { count: 'exact' }).eq('school_id', sid).order('created_at').range(from, to);
     if (token !== M.routeToken) return; try { must(m); } catch (e) { c.innerHTML = M.errBox(e); return; }
-    const p = (await M.sb.from('profiles').select('id,full_name,email').in('id', m.data.map(x => x.user_id))).data || []; const pm = Object.fromEntries(p.map(x => [x.id, x]));
+    const rows = m.data || [], total = m.count || 0;
+    const p = rows.length ? (await M.sb.from('profiles').select('id,full_name,email').in('id', rows.map(x => x.user_id))).data || [] : []; const pm = Object.fromEntries(p.map(x => [x.id, x]));
     const canTouch = x => x.user_id !== me && (myRole === 'super_admin' || x.role !== 'super_admin');
     const roleOpts = r => Object.keys(M.ROLES).filter(k => myRole === 'super_admin' || k !== 'super_admin').map(k => M.opt(k, M.ROLES[k], k === r)).join('');
-    c.innerHTML = `<div class="bar"><h2>الصلاحيات</h2></div><div class="tw"><table><tr><th>المستخدم</th><th>البريد</th><th>الدور</th><th></th></tr>${m.data.map(x => `<tr><td><b>${esc(pm[x.user_id]?.full_name || '-')}</b>${x.user_id === me ? ' <span class="badge">أنت</span>' : ''}</td><td dir="ltr" style="text-align:right">${esc(pm[x.user_id]?.email || '')}</td>
+    const nav = pg => M.permissionsPage(c, M.routeToken, new URLSearchParams({ p: String(pg) }));
+    c.innerHTML = `<div class="bar"><h2>الصلاحيات</h2></div><div class="tw"><table><tr><th>المستخدم</th><th>البريد</th><th>الدور</th><th></th></tr>${rows.map(x => `<tr><td><b>${esc(pm[x.user_id]?.full_name || '-')}</b>${x.user_id === me ? ' <span class="badge">أنت</span>' : ''}</td><td dir="ltr" style="text-align:right">${esc(pm[x.user_id]?.email || '')}</td>
       <td>${canTouch(x) ? `<select class="i" data-role="${x.id}" style="width:190px">${roleOpts(x.role)}</select>` : `<span class="badge">${esc(M.ROLES[x.role])}</span>`}</td><td>${canTouch(x) ? `<button class="btn sm dan" data-rm="${x.id}">إزالة من المدرسة</button>` : ''}</td></tr>`).join('')}</table></div>
+      <div id="permpg"></div>
       <div class="card" style="margin-top:16px"><h3 style="margin-bottom:8px">ماذا يستطيع كل دور؟</h3><div class="tw"><table><tr><th>الدور</th><th>الصلاحيات (مطبقة في قاعدة البيانات)</th></tr>
       <tr><td>مدير النظام</td><td>كل شيء داخل مدرسته، بما فيه تعيين مديري النظام</td></tr><tr><td>مدير المدرسة</td><td>كل شيء ما عدا منح أو تعديل دور مدير النظام</td></tr>
       <tr><td>شؤون الطلاب</td><td>الأخبار والإعلانات والتقويم والفصول والطلاب وأولياء الأمور</td></tr>
-      <tr><td>الأخصائي الاجتماعي / النفسي</td><td>قراءة فقط: الإعلانات الموجهة للموظفين والتقويم وقائمة الطلاب</td></tr>
-      <tr><td>ولي أمر</td><td>قراءة الإعلانات الموجهة له أو لفصل أبنائه، وبيانات أبنائه فقط</td></tr></table></div></div>`;
-    $$('[data-role]', c).forEach(s => s.onchange = async () => { const { error } = await M.sb.from('school_members').update({ role: s.value }).eq('id', s.dataset.role); if (error) { M.toast(error.message, 'er'); } else M.toast('تم تغيير الدور'); M.permissionsPage(c, M.routeToken); });
-    $$('[data-rm]', c).forEach(b => b.onclick = async () => { if (!await M.confirm('إزالة هذا المستخدم من المدرسة؟')) return; const { error } = await M.sb.from('school_members').delete().eq('id', b.dataset.rm); if (error) return M.toast(error.message, 'er'); M.toast('تمت الإزالة'); M.permissionsPage(c, M.routeToken); });
+      <tr><td>الأخصائي الاجتماعي / النفسي</td><td>قراءة فقط: الإعلانات الموجهة للموظفين والتقويم وقائمة الطلاب</td></tr><tr><td>ولي أمر</td><td>قراءة الإعلانات الموجهة له أو لفصل أبنائه، وبيانات أبنائه فقط</td></tr></table></div></div>`;
+    M.pager($('#permpg', c), page, total, nav);
+    $$('[data-role]', c).forEach(s => s.onchange = async () => { const { error } = await M.sb.from('school_members').update({ role: s.value }).eq('id', s.dataset.role); if (error) { M.toast(error.message, 'er'); } else M.toast('تم تغيير الدور'); M.permissionsPage(c, M.routeToken, q); });
+    $$('[data-rm]', c).forEach(b => b.onclick = async () => { if (!await M.confirm('إزالة هذا المستخدم من المدرسة؟')) return; const { error } = await M.sb.from('school_members').delete().eq('id', b.dataset.rm); if (error) return M.toast(error.message, 'er'); M.toast('تمت الإزالة'); M.permissionsPage(c, M.routeToken, q); });
   };
 
   /* ---------- Activity log ---------- */
-  M.logsPage = async function (c, token) {
+  M.logsPage = async function (c, token, q) {
     const sid = M.sid();
-    const l = await M.sb.from('activity_logs').select('*').eq('school_id', sid).order('created_at', { ascending: false }).limit(150);
+    const page = M.pageOf(q), from = (page - 1) * M.PER, to = from + M.PER - 1;
+    const l = await M.sb.from('activity_logs').select('id,created_at,actor_id,action,entity,details', { count: 'exact' }).eq('school_id', sid).order('created_at', { ascending: false }).range(from, to);
     if (token !== M.routeToken) return; try { must(l); } catch (e) { c.innerHTML = M.errBox(e); return; }
-    const ids = [...new Set(l.data.map(x => x.actor_id).filter(Boolean))]; const p = ids.length ? (await M.sb.from('profiles').select('id,full_name,email').in('id', ids)).data || [] : []; const pm = Object.fromEntries(p.map(x => [x.id, x]));
-    c.innerHTML = `<div class="bar"><h2>سجل النشاطات</h2><span class="sp"></span><span class="muted">آخر ${l.data.length} عملية</span></div>` + (l.data.length ? `<div class="tw"><table><tr><th>الوقت</th><th>المنفذ</th><th>العملية</th><th>النوع</th><th>التفاصيل</th></tr>${l.data.map(x => `<tr><td class="muted" style="white-space:nowrap">${esc(M.fmtDT(x.created_at))}</td><td>${esc(pm[x.actor_id]?.full_name || pm[x.actor_id]?.email || (x.actor_id ? '-' : 'النظام'))}</td><td><span class="badge ${x.action === 'DELETE' ? 'er' : x.action === 'INSERT' || x.action === 'CREATE_ACCOUNT' ? 'ok' : ''}">${esc(M.ACTIONS[x.action] || x.action)}</span></td><td>${esc(M.ENT[x.entity] || x.entity)}</td><td>${esc(x.details?.label || '')}</td></tr>`).join('')}</table></div>` : M.empty('📝', 'لا توجد نشاطات مسجلة'));
+    const rows = l.data || [], total = l.count || 0;
+    const ids = [...new Set(rows.map(x => x.actor_id).filter(Boolean))]; const p = ids.length ? (await M.sb.from('profiles').select('id,full_name,email').in('id', ids)).data || [] : []; const pm = Object.fromEntries(p.map(x => [x.id, x]));
+    c.innerHTML = `<div class="bar"><h2>سجل النشاطات</h2><span class="sp"></span><span class="muted">${total} عملية</span></div>` + (rows.length ? `<div class="tw"><table><tr><th>الوقت</th><th>المنفذ</th><th>العملية</th><th>النوع</th><th>التفاصيل</th></tr>${rows.map(x => `<tr><td class="muted" style="white-space:nowrap">${esc(M.fmtDT(x.created_at))}</td><td>${esc(pm[x.actor_id]?.full_name || pm[x.actor_id]?.email || (x.actor_id ? '-' : 'النظام'))}</td><td><span class="badge ${x.action === 'DELETE' ? 'er' : x.action === 'INSERT' || x.action === 'CREATE_ACCOUNT' ? 'ok' : ''}">${esc(M.ACTIONS[x.action] || x.action)}</span></td><td>${esc(M.ENT[x.entity] || x.entity)}</td><td>${esc(x.details?.label || '')}</td></tr>`).join('')}</table></div>` : M.empty('📝', 'لا توجد نشاطات مسجلة')) + '<div id="logpg"></div>';
+    M.pager($('#logpg', c), page, total, pg => M.logsPage(c, M.routeToken, new URLSearchParams({ p: String(pg) })));
   };
 
   /* ---------- Settings ---------- */
