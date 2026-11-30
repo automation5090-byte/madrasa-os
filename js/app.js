@@ -16,12 +16,6 @@
       if (a === 'login') { if (r) { location.hash = M.isManager(r) ? '#/admin/home' : '#/portal'; return; } return M.loginPage(root, b === 'staff' ? 'staff' : 'parent'); }
       if (a === 'admin') {
         if (!M.state.user) { location.hash = '#/login/staff'; return; }
-        if (M.isAdmin(r)) {
-          try {
-            const lvl = await M.sb.auth.mfa.getAuthenticatorAssuranceLevel();
-            if (!lvl.error && lvl.data?.currentLevel !== 'aal2') return M.mfaGate(root, async () => { await M.loadContext(); M.route(); });
-          } catch (_) { /* if the check fails, let the DB enforcement decide */ }
-        }
         const page = b || 'home'; const item = M.ADMIN_NAV.find(x => x[0] === page);
         if (!item || !M.canAccess(item[3], r)) return forbidden();
         const items = M.ADMIN_NAV.filter(x => M.canAccess(x[3], r));
