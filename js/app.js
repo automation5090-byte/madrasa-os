@@ -24,7 +24,7 @@
           home: () => M.dashboardPage(c, token), news: () => M.announcementsPage(c, 'news', token, q), announcements: () => M.announcementsPage(c, 'ann', token, q),
           calendar: () => M.calAdminPage(c, null, q), exams: () => M.calAdminPage(c, ['exam', 'assessment'], q), trips: () => M.calAdminPage(c, ['trip', 'event'], q),
           staff: () => M.staffPage(c, token, q), classes: () => M.classesPage(c, token, q), students: () => M.studentsPage(c, token, q), parents: () => M.parentsPage(c, token, q),
-          desk: () => M.deskPage(c, token, q), chats: () => M.chatsAdminPage(c), codes: () => M.codesPage(c, token), tasks: () => M.tasksPage(c, token), dept: () => M.deptPage(c, token), reports: () => M.reportsPage(c, token), casepolicy: () => M.casePolicyPage(c, token), appts: () => M.apptsPage(c, token), search: () => M.searchPage(c, q, 'admin'), import: () => M.importPage(c, token), profile: () => M.profilePage(c), permissions: () => M.permissionsPage(c, token), logs: () => M.logsPage(c, token), settings: () => M.settingsPage(c)
+          desk: () => M.deskPage(c, token, q), chats: () => M.chatsAdminPage(c), codes: () => M.codesPage(c, token), tasks: () => M.tasksPage(c, token), dept: () => M.deptPage(c, token), reports: () => M.reportsPage(c, token), casepolicy: () => M.casePolicyPage(c, token), appts: () => M.apptsPage(c, token), search: () => M.searchPage(c, q, 'admin'), import: () => M.importPage(c, token), profile: () => M.profilePage(c), permissions: () => M.permissionsPage(c, token, q), logs: () => M.logsPage(c, token, q), settings: () => M.settingsPage(c)
         };
         return await map[page]();
       }
