@@ -195,7 +195,7 @@
     let parentsMap = {}; if (!o.parent && (list || []).length) { const { data: ps } = await M.sb.from('parents').select('id,full_name').in('id', [...new Set(list.map(x => x.parent_id))]); parentsMap = Object.fromEntries((ps || []).map(x => [x.id, x.full_name])); }
     const fs = p.get('s') || '', fd = p.get('d') || '';
     const shown = (list || []).filter(x => (!fs || x.status === fs) && (!fd || x.department === fd));
-    const base = o.parent ? '#/portal/chats' : '#/admin/chats';
+    const base = (o.parent || location.hash.startsWith('#/portal')) ? '#/portal/chats' : '#/admin/chats';
     c.innerHTML = `<div class="cols chatcols"><div><div class="bar">${o.parent ? '<button class="btn" id="newchat">+ محادثة جديدة</button>' : `<select class="i" id="fst" style="max-width:170px">${M.opt('', 'كل الحالات')}${Object.entries(CS).map(([k, v]) => M.opt(k, v, k === fs)).join('')}</select><select class="i" id="fdp" style="max-width:190px">${M.opt('', 'كل الأقسام')}${Object.entries(DEPT).map(([k, v]) => M.opt(k, v, k === fd)).join('')}</select>`}</div>
       ${shown.length ? shown.map(x => `<a class="evrow ${x.id === cid ? 'sel' : ''}" href="${base}?c=${x.id}"><div><b>${esc(x.subject)}</b><div class="muted" style="font-size:13px">${esc(DEPT[x.department])}${o.parent ? '' : ' • ' + esc(parentsMap[x.parent_id] || '')} • ${cbadge(x.status)}</div><div class="muted" style="font-size:11px">${when(x.last_message_at)}</div></div></a>`).join('') : M.empty('💬', 'لا توجد محادثات')}</div>
       <div id="thread">${M.empty('💬', 'اختر محادثة لعرضها')}</div></div>`;
