@@ -152,9 +152,12 @@
         } else break;
       }
       if (ee || !en) { box.innerHTML = `<div class="err">${esc(ee?.message || 'تعذر بدء التفعيل')}</div>`; return; }
+      const rawQr = String(en.totp.qr_code || '');
+      const svgMarkup = rawQr.startsWith('data:') ? rawQr.slice(rawQr.indexOf(',') + 1) : rawQr;
+      const qrSrc = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgMarkup);
       box.innerHTML = `<p class="muted">حسابك مدير. قبل أول استخدام، فعّل التحقق بخطوتين:</p>
         <ol style="font-size:14px;margin:8px 20px;text-align:right"><li>افتح تطبيق مصادقة (مثل Google Authenticator).</li><li>امسح رمز QR أو أدخل المفتاح يدويًا.</li><li>اكتب الكود المكوّن من 6 أرقام.</li></ol>
-        <div style="text-align:center;margin:10px 0"><img alt="QR" width="170" height="170" src="${en.totp.qr_code}"></div>
+        <div style="text-align:center;margin:10px 0"><img alt="QR" width="170" height="170" src="${qrSrc}"></div>
         <p class="muted" style="font-size:12px;direction:ltr;text-align:center;word-break:break-all">${esc(en.totp.secret)}</p>` + codeForm('تفعيل');
       wireOut();
       $('#mfaF', box).onsubmit = async e => {
