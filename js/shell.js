@@ -4,7 +4,7 @@
   const { esc, $, $$ } = M;
   const ADMIN_NAV = [
     ['home', 'الرئيسية', 'home', 'm'], ['news', 'إدارة الأخبار', 'news', 'm'], ['announcements', 'الإعلانات والقرارات', 'megaphone', 'm'],
-    ['calendar', 'التقويم المدرسي', 'cal', 'm'], ['exams', 'الامتحانات والتقييمات', 'exam', 'm'], ['trips', 'الرحلات والفعاليات', 'trip', 'm'],
+    ['calendar', 'التقويم المدرسي', 'cal', 'm'], ['exams', 'الامتحانات والتقييمات', 'exam', 'm'], ['seats', 'أرقام الجلوس', 'student', 'm'], ['trips', 'الرحلات والفعاليات', 'trip', 'm'],
     ['desk', 'مركز شؤون الطلبة', 'mail', 'm'], ['chats', 'المحادثات', 'chat', 'm'], ['codes', 'أكواد ربط الأولياء', 'link', 'm'], ['staff', 'إدارة الموظفين', 'users', 'a'], ['import', 'استيراد الطلاب والأولياء', 'users', 'a'], ['classes', 'إدارة الفصول', 'class', 'm'], ['students', 'إدارة الطلاب', 'student', 'm'],
     ['parents', 'إدارة أولياء الأمور', 'parent', 'm'], ['permissions', 'الصلاحيات', 'lock', 'a'], ['logs', 'سجل النشاطات', 'log', 'a'], ['settings', 'إعدادات المدرسة', 'gear', 'a'],
     ['tasks', 'المهام الداخلية', 'log', 'g'], ['dept', 'متابعة الإدارات', 'home', 'g'], ['reports', 'التقارير', 'exam', 'g'], ['casepolicy', 'سياسة السجلات الحساسة', 'lock', 'a'], ['appts', 'المواعيد', 'cal', 'm'], ['search', 'بحث موحد', 'news', 'm'], ['profile', 'حسابي', 'gear', 'm']
