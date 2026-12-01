@@ -92,7 +92,13 @@
       M.sb.from('notifications').select('id', { count: 'exact', head: true }).eq('user_id', M.state.user.id).is('read_at', null)]);
     const rqs = rq.data || [], cvs = cv.data || [];
     const openR = rqs.filter(x => !['completed', 'closed'].includes(x.status)).length, openC = cvs.filter(x => x.status !== 'closed').length;
-    c.innerHTML = `${sw}${child ? `<div class="card" style="margin-bottom:14px"><b>${esc(child.full_name)}</b> <span class="muted">• ${esc(cm[child.class_id] || 'بدون فصل')}</span></div>` : `<div class="card" style="margin-bottom:14px">${M.empty('🔗', 'لم يتم ربط أي ابن بحسابك بعد', 'استخدم رمز الربط الذي سلمته لك المدرسة من صفحة "أبنائي"')}<a class="btn" href="#/portal/children">ربط ابن/ابنة</a></div>`}
+    let seatCard = '';
+    if (child) {
+      const { data: seats } = await M.sb.from('exam_seats').select('term,seat_number,room').eq('school_id', sid).eq('student_id', child.id).order('updated_at', { ascending: false }).limit(1);
+      const s = (seats || [])[0];
+      if (s) seatCard = `<div class="card" style="margin-bottom:14px;border-inline-start:4px solid var(--ok,#16a34a)"><h3 style="margin-bottom:6px">رقم الجلوس</h3><b style="font-size:22px">${esc(s.seat_number)}</b>${s.room ? ` <span class="muted">• ${esc(s.room)}</span>` : ''}<div class="muted" style="font-size:13px;margin-top:4px">${esc(s.term)}</div></div>`;
+    }
+    c.innerHTML = `${sw}${child ? `<div class="card" style="margin-bottom:14px"><b>${esc(child.full_name)}</b> <span class="muted">• ${esc(cm[child.class_id] || 'بدون فصل')}</span></div>` : `<div class="card" style="margin-bottom:14px">${M.empty('🔗', 'لم يتم ربط أي ابن بحسابك بعد', 'استخدم رمز الربط الذي سلمته لك المدرسة من صفحة "أبنائي"')}<a class="btn" href="#/portal/children">ربط ابن/ابنة</a></div>`}${seatCard}
       <div class="stats"><div class="stat s1"><b>${openR}</b><small>طلبات مفتوحة</small></div><div class="stat s2"><b>${openC}</b><small>محادثات مفتوحة</small></div><div class="stat s3"><b>${nt.count || 0}</b><small>إشعارات غير مقروءة</small></div></div>
       <div class="card" style="margin-bottom:16px"><div class="qa"><a href="#/portal/requests?new=1"><span class="ic">${M.icon('mail')}</span>طلب جديد</a><a href="#/portal/chats?new=1"><span class="ic">${M.icon('chat')}</span>محادثة جديدة</a><a href="#/portal/calendar"><span class="ic">${M.icon('cal')}</span>التقويم</a><a href="#/portal/children"><span class="ic">${M.icon('student')}</span>أبنائي</a></div></div>
       <div class="cols"><div><div class="sec-h" style="margin-top:0"><h2>آخر الأخبار والإعلانات</h2></div>${ann.length ? `<div class="cards" style="grid-template-columns:1fr">${ann.map(annCard).join('')}</div><a class="btn sec sm" href="#/portal/news">كل الأخبار</a>` : M.empty('📰', 'لا توجد إعلانات حاليًا')}
