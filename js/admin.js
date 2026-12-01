@@ -319,3 +319,91 @@
     };
   };
 })();
+
+/* ====================== EXAM SEAT NUMBERS ====================== */
+M.seatsPage = async function (c, token) {
+  const { esc, $, $$ } = M;
+  const sid = M.sid();
+  const DEFAULT_TERM = 'امتحانات الفصل الدراسي الأول 2026/2027';
+  let term = DEFAULT_TERM, rows = [], published = false, classes = [], students = [];
+
+  c.innerHTML = `<div class="bar" style="flex-wrap:wrap;gap:8px">
+    <input class="i" id="term" style="max-width:320px" value="${esc(DEFAULT_TERM)}" placeholder="اسم الدورة / الامتحان">
+    <button class="btn sec" id="load">${M.icon('search')} تحميل</button>
+    <button class="btn sec" id="auto">${M.icon('exam')} توزيع تلقائي</button>
+    <button class="btn" id="save">${M.icon('check')} حفظ التغييرات</button>
+    <button class="btn sec" id="pub"></button>
+    <span class="muted" id="pstate"></span></div>
+    <div id="seatBody" style="margin-top:14px">${M.skeleton(3)}</div>`;
+
+  const load = async () => {
+    term = $('#term', c).value.trim() || DEFAULT_TERM;
+    const [cl, st, se] = await Promise.all([
+      M.sb.from('classes').select('id,name,grade').eq('school_id', sid).order('name'),
+      M.sb.from('students').select('id,full_name,student_code,class_id').eq('school_id', sid).eq('status', 'active').order('full_name'),
+      M.sb.from('exam_seats').select('*').eq('school_id', sid).eq('term', term)]);
+    if (token !== M.routeToken) return;
+    classes = cl.data || []; students = st.data || []; rows = se.data || [];
+    published = rows.length > 0 && rows.every(r => r.published);
+    render();
+  };
+
+  const seatOf = id => { const r = rows.find(x => x.student_id === id); return r ? { n: r.seat_number, room: r.room || '' } : { n: '', room: '' }; };
+
+  const render = () => {
+    const body = $('#seatBody', c); if (!body) return;
+    $('#pub', c).textContent = published ? 'إلغاء النشر' : 'نشر الأرقام لأولياء الأمور';
+    $('#pstate', c).textContent = rows.length ? (published ? 'منشورة حاليًا لأولياء الأمور' : 'محفوظة وغير منشورة') : 'لم تُسجَّل أرقام لهذه الدورة بعد';
+    if (!students.length) { body.innerHTML = M.empty('🪑', 'لا يوجد طلاب نشطون'); return; }
+    const noClass = students.filter(s => !s.class_id);
+    const sect = (title, list) => list.length ? `<div class="card" style="margin-bottom:14px"><h3 style="margin-bottom:10px">${esc(title)} <span class="muted">(${list.length})</span></h3>
+      <div class="tbl"><table><thead><tr><th>الطالب</th><th>الكود</th><th style="width:110px">رقم الجلوس</th><th style="width:130px">اللجنة</th></tr></thead><tbody>
+      ${list.map(s => { const v = seatOf(s.id); return `<tr><td><b>${esc(s.full_name)}</b></td><td class="muted">${esc(s.student_code || '—')}</td>
+        <td><input class="i seat-n" data-sid="${s.id}" type="number" min="1" style="width:90px" value="${v.n}"></td>
+        <td><input class="i seat-r" data-sid="${s.id}" style="width:110px" value="${esc(v.room)}" placeholder="لجنة"></td></tr>`; }).join('')}
+      </tbody></table></div></div>` : '';
+    body.innerHTML = classes.map(k => sect(`${k.name}${k.grade ? ' • ' + k.grade : ''}`, students.filter(s => s.class_id === k.id))).join('') + sect('بدون فصل', noClass);
+  };
+
+  $('#load', c).onclick = () => load().catch(e => M.toast(e.message, 'er'));
+
+  $('#auto', c).onclick = () => {
+    let n = 1;
+    const order = [...classes.map(k => students.filter(s => s.class_id === k.id)), students.filter(s => !s.class_id)];
+    order.forEach(list => list.forEach((s, i) => {
+      const r = rows.find(x => x.student_id === s.id);
+      const seat = { student_id: s.id, seat_number: n, room: (r && r.room) || ('لجنة ' + (Math.floor((n - 1) / 20) + 1)) };
+      if (r) { r.seat_number = n; r.room = seat.room; } else rows.push(seat);
+      n++;
+    }));
+    render();
+    M.toast('تم التوزيع التلقائي — راجع ثم احفظ', 'ok');
+  };
+
+  $('#save', c).onclick = async () => {
+    try {
+      const cur = new Map();
+      $$('.seat-n', c).forEach(i => cur.set(i.dataset.sid, { n: parseInt(i.value, 10) || null, room: '' }));
+      $$('.seat-r', c).forEach(i => { const o = cur.get(i.dataset.sid); if (o) o.room = i.value.trim(); });
+      const payload = [...cur.entries()].filter(([, v]) => v.n).map(([student_id, v]) => ({
+        school_id: sid, student_id, term, seat_number: v.n, room: v.room || null,
+        published: rows.find(r => r.student_id === student_id)?.published || false }));
+      if (!payload.length) return M.toast('لا توجد أرقام للحفظ', 'er');
+      const { error } = await M.sb.from('exam_seats').upsert(payload, { onConflict: 'school_id,term,student_id' });
+      if (error) throw error;
+      await load();
+      M.toast('تم حفظ أرقام الجلوس', 'ok');
+    } catch (e) { M.toast(e.message, 'er'); }
+  };
+
+  $('#pub', c).onclick = async () => {
+    try {
+      const { error } = await M.sb.from('exam_seats').update({ published: !published, updated_at: new Date().toISOString() }).eq('school_id', sid).eq('term', term);
+      if (error) throw error;
+      await load();
+      M.toast(!published ? 'تم النشر — أولياء الأمور يرون الأرقام الآن' : 'تم إلغاء النشر', 'ok');
+    } catch (e) { M.toast(e.message, 'er'); }
+  };
+
+  await load();
+};
