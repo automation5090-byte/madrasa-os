@@ -1,0 +1,17 @@
+name: Supabase keep-alive
+on:
+  schedule:
+    - cron: '23 1 * * *'
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping MADRASA / CLASS OS project
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" "https://pxwqanufptezrvgkjuid.supabase.co/rest/v1/schools?select=id&limit=1" -H "apikey: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InB4d3FhbnVmcHRlenJ2Z2tqdWlkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwMzcxNTcsImV4cCI6MjExMTYxMzE1N30.yzzx1oEIZuk06MSgD1Frbnl3gw0i8mvq2eHvzdbqBvA" -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InB4d3FhbnVmcHRlenJ2Z2tqdWlkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwMzcxNTcsImV4cCI6MjExMTYxMzE1N30.yzzx1oEIZuk06MSgD1Frbnl3gw0i8mvq2eHvzdbqBvA")
+          echo "madrasa HTTP $code"; test "$code" = "200"
+      - name: Ping THANAWY project
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" "https://gbuchiajlonifxrerwbc.supabase.co/rest/v1/keepalive_log?select=id&limit=1" -H "apikey: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdidWNoaWFqbG9uaWZ4cmVyd2JjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwMTcyNTIsImV4cCI6MjExMTU5MzI1Mn0.-MZgw3KB_GykYGe4XiLJIzvWaKVzAw1nHz3fEFXyWU0" -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdidWNoaWFqbG9uaWZ4cmVyd2JjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwMTcyNTIsImV4cCI6MjExMTU5MzI1Mn0.-MZgw3KB_GykYGe4XiLJIzvWaKVzAw1nHz3fEFXyWU0")
+          echo "thanawy HTTP $code"; test "$code" = "200"
